@@ -276,4 +276,4 @@ status screen 0.8 KB). The probe ROM is 2.7 KB.
   64 KB) works whatever the chip and address lines. Many cards ship with the
   boot ROM already enabled at a sensible address.
 * A [One ROM](https://onerom.org) can emulate a 27C512 in a 28-pin socket and
-  be reflashed over USB (`flash.sh`).
+  be reflashed over USB.

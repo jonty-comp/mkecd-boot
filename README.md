@@ -94,16 +94,7 @@ EPROM for your boot-ROM socket, and enable the socket at a free address.
   16 KB at e.g. D000h. Many cards ship with it already enabled. In 16 KB
   mode the chip holds the upper address lines high, so use the `-64k.bin`
   image on a 27C512 or One ROM.
-* **One ROM**: `flash.sh` programs a One ROM over USB with the `onerom` CLI:
-
-  ```bash
-  ONEROM_SERIAL=<serial> ./flash.sh mylabel     # flashes out/mkecd-64k.bin as a 27512
-  ```
-
-  `onerom scan` lists the connected units. The serial can also go in a
-  git-ignored `flash.local` (`ONEROM_SERIAL=...`). Under WSL the script
-  attaches the device through usbipd-win when it drops off (it
-  re-enumerates while flashing).
+* **One ROM**: flash `out/mkecd-64k.bin` as a 27512 image.
 
 ## Using it
 
