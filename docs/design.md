@@ -1,7 +1,7 @@
 # MKECD — design notes
 
-How the option ROM works and why, plus the plan for the next phase. For
-building and using it, see the [README](../README.md).
+How the option ROM works and why. For building and using it, see the
+[README](../README.md).
 
 Goal: boot from a CD in a Panasonic/MKE drive on a Creative sound card's CD
 interface (the proprietary "Panasonic" connector on SB Pro/SB16-era cards).
@@ -16,7 +16,6 @@ usual choice) or ROM board.
 | 2 | El Torito no emulation | done |
 | 3 | El Torito hard-disk emulation | not planned |
 | 4 | Swap `OAKCDROM.SYS` & co. for `MKECD.SYS` on the fly | done |
-| 5 | Disk server over ATA-over-Ethernet | planned |
 
 ## 1. How it fits with the BIOS
 
@@ -182,96 +181,13 @@ driver is tiny because the drive code is all in the ROM.
 - Some boot images are compressed or are not FAT12 (e.g. some
   multi-boot menus): the fail-safe covers these.
 
-
-## 5. Phase 5 (planned): disk server over ATA-over-Ethernet
-
-Goal: pick "disk server" from the boot menu (or press a key at the INT 19h
-prompt). Instead of booting an OS, the machine serves its IDE disk(s) on the
-LAN as block devices, and another machine mounts the partitions and reads or
-writes them. Like a Mac's "target disk mode": good for copying data off old
-disks and for backups.
-
-**Why AoE and not TCP/IP.** AoE (Coraid, spec r11) uses raw Ethernet frames
-(EtherType `88A2h`): no ARP, IP or TCP, just request/response frames. Linux
-has an initiator in mainline (`modprobe aoe`, plus `aoetools`); the disk
-appears as `/dev/etherd/e<shelf>.<slot>`, with partitions as `…p1`, `…p2`.
-A TCP/IP stack with NBD on top would be several times bigger.
-
-
-**Entering the mode.**
-- BBS/PnP BIOS: a second `$PnP` header, chained through the first header's
-  "next header" word (+06h), with its own product name and BEV, so it shows
-  up as a second boot menu entry ("Network disk server (AoE)").
-- Older BIOS: a key at the INT 19h prompt (e.g. **N**).
-- It never runs alongside an OS: the machine is dedicated to serving until
-  power-off or Ctrl-Alt-Del. Nothing else writes the disks meanwhile, so the
-  remote side can safely mount read-write.
-
-**Parts.**
-- **NE2000 driver (RTL8019AS)**, polled, no IRQ: reset, read MAC from PROM,
-  init ring (the chip's 16 KB SRAM), send frame, receive frame (remote DMA
-  PIO, 16-bit). The I/O base comes from probing the usual NE2000 bases, or
-  from the RTL8019AS CONFIG registers (when the ROM lives on that card).
-- **AoE target**: answers to our shelf/slot or the broadcast `FFFF.FF`.
-  - Query Config (cmd 1): reply with buffer count, sector count and config
-    string.
-  - ATA (cmd 0): IDENTIFY DEVICE (`ECh`, built from the drive's own
-    IDENTIFY), READ/WRITE SECTORS and their EXT forms (`20h/30h`,
-    `24h/34h`; LBA28 is enough for these disks). At most 2 sectors per frame
-    at 1500 MTU. Echo the tag; set the response flag and the error field.
-  - Advertise a buffer count of 1–2 so the initiator doesn't flood the
-    polled NIC.
-- **Direct IDE PIO driver** (primary channel 1F0h, master and slave):
-  IDENTIFY, READ/WRITE SECTORS, all LBA28. This doesn't use the BIOS's disk
-  calls, so it works the same whether or not the BIOS has INT 13h
-  extensions, and it exports the raw disk with no BIOS geometry translation.
-  One AoE slot per drive (e.g. shelf 0, slots 0/1).
-- **Status screen**: MAC address, exported disks and sizes, read/write
-  counters, last error. A "read-only" toggle at entry (default **read-only**
-  for safety; a key switches to read-write).
-
-
-**Using it from Linux** (a real Linux box, a Pi, or a VM with *bridged*
-networking: a NAT'd VM network won't pass raw Ethernet frames):
-```
-modprobe aoe
-aoe-discover; aoe-stat
-mount /dev/etherd/e0.0p1 /mnt        # normal partitions
-```
-For a disk with a drive overlay (e.g. Ontrack Disk Manager), the real
-partition table sits after the overlay's own sectors (often 63). Map it with
-an offset and let Linux find the partitions:
-```
-losetup -P -o $((63*512)) /dev/loop0 /dev/etherd/e0.0
-mount /dev/loop0p1 /mnt
-```
-(Check the exact offset first by looking for the `55 AA` partition sector.)
-
-**Limits.**
-- **Speed**: 10 Mbit, ISA, polled PIO, two sectors per frame → about
-  0.5–1 MB/s. Fine for copying data off; a 500 MB disk takes about
-  10–15 min.
-- **No security**: anyone on the same Ethernet segment can read and write the
-  exported disks. Layer-2 frames aren't routed, so exposure stays local.
-  Default to read-only; use read-write only on a trusted LAN.
-- **No Windows client built in** (third-party WinAoE existed); the target is
-  Linux.
-
-
-**Test plan.** First QEMU: it has an `ne2k_isa` NIC and IDE, and the host can
-run the `aoe` initiator on a tap/bridge interface. That covers most of the
-work before real hardware. Then the real machine read-only: compare a
-`dd` image against a known file. Then read-write on a scratch partition.
-
-
-## 6. Size
+## 5. Size
 
 The boot ROM (phases 1, 2 and 4, including the built-in `MKECD.SYS`) is about
-5.2 KB, so it fits an 8 KB ROM (`ROM_SIZE_KB=8`). Phase 5 is estimated at
-another 2.5 KB (NE2000 driver 0.7 KB, AoE target 1.0 KB, IDE driver and
-status screen 0.8 KB). The probe ROM is 2.7 KB.
+5.2 KB, so it fits an 8 KB ROM (`ROM_SIZE_KB=8`), leaving room for another
+option ROM in the same socket window. The probe ROM is 2.7 KB.
 
-## 7. Hosting the ROM
+## 6. Hosting the ROM
 
 * Any socket or board that maps a ROM into C800–DFFF works. Network cards'
   boot-ROM sockets are the obvious place. Make sure the window doesn't
