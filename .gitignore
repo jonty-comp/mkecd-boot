@@ -1,0 +1,5 @@
+out/
+flash.local
+*.raw
+*.lst
+emu/86box/*.log
