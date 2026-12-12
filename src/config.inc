@@ -26,6 +26,15 @@
 %define BOOT_WAIT_10MS 200
 %endif
 
+; Older-BIOS path: where init saves the INT 19h vector it replaces, so the
+; boot prompt chains to it (another option ROM's hook, or the BIOS). 6 bytes
+; at 40:INT19_SLOT, in the BDA's inter-application area (40:F0-40:FF):
+; offset, segment, then a check word, (offset + segment) xor 0A55Ah. Each
+; ROM using this convention needs its own slot: 0F0h or 0F6h.
+%ifndef INT19_SLOT
+%define INT19_SLOT 0F0h
+%endif
+
 ; INT 13h drive number for the CD (2048-byte sectors).
 %ifndef CD_DRIVE
 %define CD_DRIVE 0E0h

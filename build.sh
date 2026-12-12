@@ -30,3 +30,7 @@ python3 tools/mkiso.py out/test-bootsect.bin out/test-floppyemu.iso
 # test CD: El Torito no emulation, 3 KB test loader
 nasm -f bin -o out/test-noemu.bin test/noemu.asm
 python3 tools/mkiso.py --noemu out/test-noemu.bin out/test-noemu.iso
+# test ROM: a second option ROM hooking INT 19h (chaining test, see README)
+nasm -f bin -o out/test-int19chain.raw test/int19chain.asm
+python3 tools/mkrom.py out/test-int19chain.raw out/test-int19chain.bin out/test-int19chain-64k.bin >/dev/null
+rm -f out/test-int19chain.raw

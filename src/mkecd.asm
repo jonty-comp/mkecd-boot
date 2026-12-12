@@ -7,9 +7,10 @@
 ;   - BIOS passed "$PnP" at ES:DI (a BBS/PnP BIOS): print nothing (its POST
 ;     screen is full-screen); it lists our BEV ("CD-ROM (MKE CR-56x)") in its
 ;     boot menu.
-;   - otherwise (older BIOS): hook INT 19h. At boot we try the CD
-;     unless S is pressed, and chain to the BIOS's own INT 19h if the disc
-;     isn't bootable.
+;   - otherwise (older BIOS): hook INT 19h, saving the vector it replaces
+;     at 40:INT19_SLOT. At boot we try the CD unless S is pressed, and chain
+;     to that saved vector (another ROM's hook, or the BIOS's INT 19h) if
+;     the disc isn't bootable.
 ; Boot: read the El Torito boot record and catalog, take 4 KB from the top of
 ;   base memory for state + a 2 KB frame buffer, hook INT 13h, then
 ;   - floppy emulation: load the image's boot sector to 0000:7C00 and jump to
@@ -36,6 +37,7 @@ ROM_BLOCKS  equ ROM_SIZE_KB*2
 SCRATCH     equ 2000h           ; state segment used at POST only
 BIOS_SEG    equ 0F000h
 BIOS_VECTAB equ 0FEF3h          ; IBM-compatible table of INT 08h-1Fh offsets
+INT19_CHECK equ 0A55Ah          ; check word: (offset + segment) xor this
 CDDRV       equ CD_DRIVE        ; INT 13h drive number of the CD (2048-byte sectors)
 
 
@@ -92,12 +94,26 @@ init:
     or bp, bp
     jnz .x                      ; PnP BIOS: silent. It may be drawing a full-screen
                                 ; POST display, and it lists our BEV by name.
-    ; older BIOS: take over INT 19h (its own INT 19h stays reachable through
-    ; the vector table at F000:FEF3)
+    ; older BIOS: take over INT 19h, saving the vector we replace (another
+    ; option ROM's hook, or the BIOS's own) for the boot prompt to chain to
     xor ax, ax
     mov es, ax
+    mov ax, [es:19h*4]
+    mov dx, [es:19h*4+2]
+    cmp ax, int19_entry         ; already ours (init run twice): keep the saved one
+    jne .save19
+    mov bx, cs
+    cmp dx, bx
+    je .hooked
+.save19:
+    mov [es:400h+INT19_SLOT], ax
+    mov [es:400h+INT19_SLOT+2], dx
+    add ax, dx
+    xor ax, INT19_CHECK
+    mov [es:400h+INT19_SLOT+4], ax
     mov word [es:19h*4], int19_entry
     mov [es:19h*4+2], cs
+.hooked:
     call print_found
     PRINT ', CD boot on (S skips)', 13, 10
     jmp .x
@@ -140,9 +156,32 @@ int19_entry:
     je bios_int19
 .go:
     call cd_boot                ; returns only on failure
+; Continue the boot without us: chain to the INT 19h vector saved at init.
+; If that slot doesn't check out (overwritten, e.g. by a DOS program before
+; a software INT 19h), go to the BIOS's own INT 19h through the IBM vector
+; table at F000:FEF3.
 bios_int19:
     xor ax, ax
     mov ds, ax
+    mov ax, [400h+INT19_SLOT]
+    mov dx, [400h+INT19_SLOT+2]
+    mov bx, ax
+    add bx, dx
+    xor bx, INT19_CHECK
+    cmp bx, [400h+INT19_SLOT+4]
+    jne .bios
+    or dx, dx                   ; segment 0: not a real handler
+    jz .bios
+    cmp ax, int19_entry         ; never back to ourselves
+    jne .chain
+    mov bx, cs
+    cmp dx, bx
+    je .bios
+.chain:
+    push dx
+    push ax
+    retf
+.bios:
     mov ax, BIOS_SEG
     mov es, ax
     push ax

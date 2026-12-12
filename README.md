@@ -82,6 +82,7 @@ NASMFLAGS="-DPOST_PORT=84h -DROM_SIZE_KB=8" ./build.sh
 | `CD_PORTS` | `230h, 250h, 260h, 270h` | CD interface bases to probe, in order |
 | `BOOT_WAIT_10MS` | 200 | older-BIOS path: how long the boot prompt waits (10 ms units) |
 | `CD_DRIVE` | 0E0h | INT 13h drive number of the CD |
+| `INT19_SLOT` | 0F0h | older-BIOS path: where the replaced INT 19h vector is saved, as 6 bytes at 40:`INT19_SLOT` (offset, segment, check word = (offset + segment) xor A55Ah). Other ROMs following the same convention take 0F6h |
 | `PRODUCT_NAME` | `'CD-ROM (MKE CR-56x)'` | boot menu name under a BBS/PnP BIOS |
 
 ## Installing
@@ -100,8 +101,10 @@ EPROM for your boot-ROM socket, and enable the socket at a free address.
 
 * **Older BIOS**: POST shows `MKECD 1.0: CR-56x at 0230h id 0, CD boot on (S
   skips)`. At boot the ROM says `MKECD: booting from CD-ROM...` and waits
-  2 s: **S** boots normally; otherwise it boots the CD and falls back to the
-  normal boot if there's no bootable disc.
+  2 s: **S** continues the normal boot; otherwise it boots the CD, and
+  continues the normal boot if there's no bootable disc. "Normal boot" is
+  whatever INT 19h handler was there before MKECD: another option ROM's
+  boot hook, or the BIOS.
 * **BBS/PnP BIOS**: nothing is printed at POST. Pick **CD-ROM (MKE CR-56x)**
   from the BIOS's boot menu or boot order.
 * **Driver swap**: on a floppy-emulation CD with a known ATAPI driver, the
@@ -123,8 +126,12 @@ Details are in [docs/design.md](docs/design.md); in short:
 
 * **Init**: finds the drive (status, `82h` read error, `83h` version). With a
   BBS/PnP BIOS (ES:DI → `$PnP`) it stays silent and the BIOS lists the BEV.
-  Otherwise it hooks INT 19h and prints one line. The BIOS's own INT 19h is
-  reached through the standard vector table at F000:FEF3.
+  Otherwise it hooks INT 19h and prints one line. It saves the vector it
+  replaces in the BIOS data area (see `INT19_SLOT`) and chains to it when the
+  CD isn't booted. So other option ROMs that hook INT 19h, before or after
+  MKECD, still get their turn. If that saved copy has been overwritten, it
+  falls back to the BIOS's own INT 19h, via the standard vector table at
+  F000:FEF3.
 * **Boot**: readies the drive (clears the media-change state, spins up, sets
   2048-byte frames), reads the El Torito boot record (LBA 17) and catalog,
   and checks the validation entry. Then it takes 4 KB at the top of base
@@ -216,6 +223,10 @@ drive, CF done.
   driver-swap test. A FreeDOS boot floppy with a fake `OAKCDROM.SYS` that
   complains if it ever runs, SHSUCDX as MSCDEX, and `CHKBIG.COM`, which
   checks every byte of a 300 KB pattern file on the CD. Needs mtools.
+* `out/test-int19chain.bin` (`test/int19chain.asm`): a 2 KB option ROM that
+  hooks INT 19h with the same convention (slot 0F6h), and prints a line when
+  it's reached. Load it at an address before or after MKECD to check that
+  each chains to the other.
 * `test/mkisolinuxiso.sh <syslinux-4.07 dir> <floppy.img> <out.iso>`:
   isolinux → memdisk → a floppy image, no emulation. Use syslinux 4.x:
   memdisk under 5.x/6.x fails with "Booting kernel failed: Invalid argument"
@@ -241,6 +252,10 @@ the ROM set in `~/opt/86box/roms`.
 In 86Box (ISA 486, AMI BIOS, emulated CR-563):
 * the floppy-emulation and no-emulation test CDs (all checks pass);
 * FreeDOS 1.3 booting from 1.2 MB and 1.44 MB floppy images on CD;
+* INT 19h chaining both ways with `out/test-int19chain.bin`: at D400h it
+  runs first and chains into MKECD, which boots the CD; at C800h with an
+  empty drive, MKECD gives up and chains to it, and it hands over to the
+  BIOS;
 * the driver-swap CD: swap, drive letter, `DIR`/`TYPE`, and the 300 KB
   pattern check, also with the driver file split into 22 fragments;
 * isolinux 4.07 → memdisk → FreeDOS 1.3 installer

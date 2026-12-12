@@ -35,8 +35,15 @@ usual choice) or ROM board.
   - No BCV (Boot Connection Vector): this isn't a hard disk.
 * **Older BIOS** (no `$PnP` at ES:DI): the ROM hooks INT 19h. At boot it shows
   a prompt for `BOOT_WAIT_10MS` (S skips). If S is pressed, or the CD can't
-  be booted, it chains to the BIOS's own INT 19h, found through the IBM
-  compatibility vector table at F000:FEF3. So no RAM is needed at POST.
+  be booted, it chains to the INT 19h vector it replaced. That may be
+  another option ROM's hook, so several boot ROMs can coexist. The ROM
+  can't store anything in itself, so init saves that vector in the BIOS data
+  area's inter-application bytes: 6 bytes at 40:`INT19_SLOT` (offset,
+  segment, check word = (offset + segment) xor A55Ah). Each ROM using this
+  convention takes its own slot: 40:F0 or 40:F6. If the check fails (a
+  program overwrote the area before a software INT 19h), it falls back to
+  the BIOS's own INT 19h, found through the IBM compatibility vector table
+  at F000:FEF3.
 * The system BIOS isn't patched, and its own El Torito code (ATAPI only),
   if any, is not used.
 
