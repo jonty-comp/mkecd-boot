@@ -3,9 +3,10 @@
 ;   NASMFLAGS="-DPOST_PORT=84h -DROM_SIZE_KB=8" ./build.sh
 ; SPDX-License-Identifier: MIT
 
-; ROM size in KB: 8, 16, 32 or 64. The boot ROM needs about 6 KB, so 8 KB
-; is enough. Use whatever window your boot-ROM socket decodes. (An
-; RTL8019AS's smallest boot-ROM window is 16 KB.)
+; ROM size in KB: a multiple of 2. The boot ROM needs about 6 KB, so 6 or 8
+; is enough. Use whatever window your boot-ROM socket decodes (an
+; RTL8019AS's smallest boot-ROM window is 16 KB), or 6 to share a window
+; with another ROM (see the README).
 %ifndef ROM_SIZE_KB
 %define ROM_SIZE_KB 16
 %endif

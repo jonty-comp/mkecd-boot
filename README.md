@@ -27,7 +27,8 @@ vendor driver.
   expansion header with a BEV) and under **older BIOSes** (it hooks INT 19h
   and offers the CD first, with **S** to skip).
 * `MKECD.SYS` also works as a standalone DOS driver once the ROM is present.
-* Small: about 5.2 KB, so it fits an 8 KB ROM; 16 KB by default.
+* Small: about 5.2 KB, so it fits a 6 or 8 KB ROM (and can share a 16 KB
+  window with another ROM); 16 KB by default.
 * A **probe ROM** for bring-up: it finds the drive and dumps what it reads,
   without hooking anything.
 
@@ -77,7 +78,7 @@ NASMFLAGS="-DPOST_PORT=84h -DROM_SIZE_KB=8" ./build.sh
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `ROM_SIZE_KB` | 16 | ROM size: 8, 16, 32 or 64 |
+| `ROM_SIZE_KB` | 16 | ROM size in KB, any multiple of 2 (6 is enough) |
 | `POST_PORT` | 80h | port for POST progress codes (some vendors use another, e.g. 84h); 0 = none |
 | `CD_PORTS` | `230h, 250h, 260h, 270h` | CD interface bases to probe, in order |
 | `BOOT_WAIT_10MS` | 200 | older-BIOS path: how long the boot prompt waits (10 ms units) |
