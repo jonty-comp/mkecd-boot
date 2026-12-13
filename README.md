@@ -28,7 +28,9 @@ vendor driver.
   and offers the CD first, with **S** to skip).
 * `MKECD.SYS` also works as a standalone DOS driver once the ROM is present.
 * Small: about 5.2 KB, so it fits a 6 or 8 KB ROM (and can share a 16 KB
-  window with another ROM); 16 KB by default.
+  window with another ROM, such as
+  [diskserv-nbd](https://github.com/jonty-comp/diskserv-nbd)); 16 KB by
+  default.
 * A **probe ROM** for bring-up: it finds the drive and dumps what it reads,
   without hooking anything.
 
@@ -97,6 +99,13 @@ EPROM for your boot-ROM socket, and enable the socket at a free address.
   mode the chip holds the upper address lines high, so use the `-64k.bin`
   image on a 27C512 or One ROM.
 * **One ROM**: flash `out/mkecd-64k.bin` as a 27512 image.
+* **Sharing the socket**: BIOSes find option ROMs every 2 KB, so a 6 KB
+  build (`NASMFLAGS="-DROM_SIZE_KB=6" ./build.sh`) leaves 10 KB of a 16 KB
+  window for another ROM. For example
+  [diskserv-nbd](https://github.com/jonty-comp/diskserv-nbd), a network
+  disk server for the same card, whose `tools/combine.py` puts the two
+  together. Both hook INT 19h in turn under older BIOSes, each with its
+  own save slot.
 
 ## Using it
 
